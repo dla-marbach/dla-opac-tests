@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
+import { search, searchInput, waitForResults } from './instant-search';
 
 // Ticket #5796
 test('Suchschlitz Autocomplete', async ({ page }) => {
-  // Wegen Anubis auf www-test-ng vorübergehend auf Seite find/ statt katalog/
   await page.goto('find');
   await page.locator('.token-input-input-token').locator('input').pressSequentially('dürr');
   await expect(page.locator('.token-input-dropdown')).toBeVisible();
@@ -35,24 +35,24 @@ test('Suchschlitz Autocomplete', async ({ page }) => {
 
   // mehrere Begriffe werden mit "und" kombiniert (müssen beide im Treffer vorkommen)
   await page.getByRole('button', { name: 'Jetzt suchen' }).click();
-  await page.waitForLoadState('networkidle');
+  await waitForResults(page);
   const searchResults = page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item');
   await expect(searchResults.first()).toBeVisible();
   await expect(searchResults.filter({ hasText: /Besuch/i }).first()).toContainText('Dürrenmatt');
   await expect(searchResults.filter({ hasText: /Film/i }).first()).toBeVisible();
 
-  // Löschen der Sucheingaben über X (rechts im Suchschlitz)
+  // Löschen der Sucheingaben über X (rechts im Suchschlitz), danach wieder alle Datensätze
   await page.locator('.ctg-search-autocomplete-button > a').click();
   await expect(page.locator('.token-input-input-token').locator('input')).toHaveValue('');
+  await waitForResults(page);
+  await expect(page.locator('.ctg-search-autocomplete-button > a')).toBeHidden();
 
   // mehrere Begriffe mit Anführungszeichen werden kombiniert, die in Anführungszeichen gesetzten müssen direkt nebeneinander stehen
-  await page.locator('.token-input-input-token').locator('input').fill('"Dürrenmatt Besuch"');
-  await page.getByRole('button', { name: 'Jetzt suchen' }).click();
+  await search(page, '"Dürrenmatt Besuch"');
   await expect(page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').first()).toContainText(/Dürrenmatt\s*[^a-zA-Z0-9]*\s*Besuch/i);
 });
 
 test('Suchschlitz Normdaten', async ({ page }) => {
-  // Wegen Anubis auf www-test-ng vorübergehend auf Seite find/ statt katalog/
   await page.goto('find');
 
   // Auswahl Normdaten über Autocomplete werden oberhalb des Suchschlitz angezeigt, im Suchschlitz können weitere Begriffe eingetragen werden
@@ -63,16 +63,17 @@ test('Suchschlitz Normdaten', async ({ page }) => {
   await page.locator('.token-input-input-token').locator('input').pressSequentially("Physiker");
   await expect(page.locator('.token-input-dropdown')).toBeVisible();
   await page.locator('.token-input-dropdown').getByRole('listitem').filter({ hasText: /Die Physiker \(Drama : 1962\)$/ }).click({ timeout: 10000 });
-  await page.locator('.token-input-input-token').locator('input').fill('1962');
-  await page.getByRole('button', { name: 'Jetzt suchen' }).click();
-  await page.waitForLoadState('networkidle');
+  await search(page, '1962');
   await expect(page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').first()).toContainText('Physiker');
   await expect(page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').first()).toContainText('Dürrenmatt');
 
-  // Einschränkende Auswahl Medientypen oberhalb des Suchschlitz
-  await page.locator('#gedrucktes').click({ force: true });
+  // Einschränkung auf einen Medientyp über die Facette; sie bleibt erhalten, wenn der Suchschlitz geleert wird
+  await page.locator('#Medientypen').getByRole('link', { name: 'Gedrucktes' }).click();
+  await waitForResults(page);
   await page.locator('.ctg-search-autocomplete-button > a').click();
-  await page.getByRole('button', { name: 'Jetzt suchen' }).click();
+  await expect(page.locator('.token-input-token')).toHaveCount(0);
+  await waitForResults(page);
+  await expect(page.locator('.active-facets')).toContainText('Gedrucktes');
 
   const elements = page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item');
   const elementsCount = await elements.count();
@@ -86,78 +87,45 @@ test('Suchschlitz Normdaten', async ({ page }) => {
 });
 
 
-// #5797
-test('Erweiterte Suche', async ({ page }) => {
-  // Wegen Anubis auf www-test-ng vorübergehend auf Seite find/ statt katalog/
+test('Suche während der Eingabe', async ({ page }) => {
   await page.goto('find');
-  
-  await page.getByRole('link', { name: 'Erweiterte Suche' }).click();
+  // ohne Suchbegriff alle Datensätze
+  await expect(page.locator('.ctg-info-text')).toContainText('Treffer 1-25 von');
+  await page.evaluate(() => { (window as any).instantSearchMarker = true; });
 
-  // mehrere Felder können kombiniert werden (Einstellung UND)
-  // nur ohne Datum - Ankreuzfeld findet Titel ohne Datumsangabe
-  await page.locator('#extended-search-input-0').fill('Kästner');
-  await page.locator('#extended-search-input-1').fill('Das doppelte Lottchen');
-  await page.getByRole('checkbox', { name: 'Nur ohne Datum' }).check();
+  // Treffer erscheinen schon beim Tippen, auch für Wortanfänge ("Hyperio" findet "Hyperion")
+  await searchInput(page).pressSequentially('Hyperio', { delay: 50 });
+  await expect(page).toHaveURL(/tx_find_find%5Bq%5D%5Bdefault%5D=Hyperio/);
+  await waitForResults(page);
+  await expect(page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').first()).toContainText(/Hyperion/i);
+
+  // Facette auswählen, ohne die Seite neu zu laden
+  await page.locator('#Medientypen').getByRole('link', { name: 'Gedrucktes' }).click();
+  await expect(page.locator('.active-facets')).toContainText('Gedrucktes');
+  await waitForResults(page);
+  expect(await page.evaluate(() => (window as any).instantSearchMarker)).toBe(true);
+
+  // Zurück-Button des Browsers stellt die vorige Trefferliste wieder her
+  await page.goBack();
+  await waitForResults(page);
+  await expect(page).toHaveURL(/default%5D=Hyperio(&|$)/);
+  await expect(page.getByRole('heading', { name: 'Aktive Facetten' })).toBeHidden();
+  await expect(searchInput(page)).toHaveValue('Hyperio');
+});
+
+test('Suche nach ID', async ({ page }) => {
+  await page.goto('find');
+  // genau ein Treffer: Detailansicht
+  await searchInput(page).fill('AK00393487');
   await page.getByRole('button', { name: 'Jetzt suchen' }).click();
-  const regex = /\b\d{4}\b/;
-  var firstText = await page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').first().locator('.ctg-ri-text').textContent();
-  expect(firstText).toContain('Kästner');
-  expect(firstText).toContain('Das doppelte Lottchen');
+  await expect(page).toHaveURL(/find\/opac\/id\/AK00393487/);
+});
 
-  const zeitFacetChartValues = await page.locator('section.ctg-facet#Zeit').evaluate((section) => {
-    const scripts = Array.from(section.querySelectorAll('script'));
-    for (const script of scripts) {
-      const text = script.textContent || '';
-      const match = text.match(/var\s+chartValues\s*=\s*\[([^\]]*)\]/);
-      if (match) {
-        return match[1]
-          .split(',')
-          .map((value) => Number(value.trim()))
-          .filter((value) => !Number.isNaN(value));
-      }
-    }
-    return null;
-  });
-  expect(zeitFacetChartValues).not.toBeNull();
-  expect(zeitFacetChartValues?.length).toBeGreaterThan(0);
-  expect(zeitFacetChartValues?.every((value) => value === 0)).toBeTruthy();
-
-  // Zeit/Datum Von / Bis: öffnet Datumspicker, dieser kann auch durch direkte Eingaben überschrieben werden oder Auswahl korrigiert werden
-  await page.goto('katalog');
-  await page.getByRole('link', { name: 'Erweiterte Suche' }).click();
-  await page.locator('#extended-search-input-0').fill('Kästner');
-  await page.locator('#extended-search-input-1').fill('Das doppelte Lottchen');
-  await page.locator('#extended-search-input-2').fill('2000-01-01');
-  await page.locator('#extended-search-input-1').click({ force: true }); // Datumspicker "Von" nicht mehr anzeigen
-  // "Zeit/Datum Bis" setzen 
-  await page.locator('#extended-search-input-3').click();
-  await expect(page.locator('.xdsoft_datetimepicker:visible').first()).toBeVisible(); // Datumspicker wird geöffnet
-  await page.locator('#extended-search-input-3').clear();
-  await page.locator('#extended-search-input-3').pressSequentially('2010-01-01'); // Datum wieder überschreiben
-  await page.getByRole('button', { name: 'Jetzt suchen' }).click();
-  // Anzeige nach Datum aufsteigend sortieren
-  await page.locator('select[name="sort"]').selectOption({ label: 'Jahr aufsteigend' }, { force: true, timeout: 10000 });
-  await page.waitForLoadState('networkidle');
-  firstText = await page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').first().locator('.ctg-ri-text').textContent();
-  expect(firstText).toContain('Kästner');
-  expect(firstText).toContain('Das doppelte Lottchen');
-  var firstDateText = await page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').first().locator('.ctg-ri-text').locator('.field-listview_additional1-group, .field-displayAddition1').first().textContent();
-  var firstYear = firstDateText?.match(regex);
-  expect(parseInt(firstYear?.[0] || '0')).toBeGreaterThanOrEqual(2000);
-  // Anzeige nach Datum absteigend sortieren
-  await page.locator('select[name="sort"]').selectOption({ label: 'Jahr absteigend' }, { force: true, timeout: 10000 });
-  await page.waitForLoadState('networkidle');
-  firstText = await page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').first().locator('.ctg-ri-text').textContent();
-  expect(firstText).toContain('Kästner');
-  expect(firstText).toContain('Das doppelte Lottchen');
-  firstDateText = await page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').first().locator('.ctg-ri-text').locator('.field-listview_additional1-group, .field-displayAddition1').first().textContent();
-  firstYear = firstDateText?.match(regex);
-  expect(parseInt(firstYear?.[0] || '0')).toBeLessThanOrEqual(2010);
-
-  // Eingabe zurücksetzen
-  await page.getByRole('button', { name: 'Eingabe zurücksetzen' }).click();
-  await expect(page.locator('#extended-search-input-0')).toHaveValue('');
-  await expect(page.locator('#extended-search-input-1')).toHaveValue('');
-  await expect(page.locator('#extended-search-input-2')).toHaveValue('');
-  await expect(page.locator('#extended-search-input-3')).toHaveValue('');
+test('Suche ohne Feldsyntax', async ({ page }) => {
+  // Doppelpunkt und unvollständige Operatoren führen nicht zu Fehlern
+  for (const query of ['Titel: Untertitel', 'Kafka OR', '"Der Prozess']) {
+    await page.goto('find/?tx_find_find%5Bq%5D%5Bdefault%5D=' + encodeURIComponent(query));
+    await expect(page.locator('.ctg-info-text')).toContainText('Treffer 1-25 von');
+    await expect(page.locator('section.error')).toHaveCount(0);
+  }
 });

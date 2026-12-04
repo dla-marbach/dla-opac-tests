@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test('Bestandsübersicht', async ({ page }) => {
 
   // Man gelangt zur Bestandsübersicht über den Einstieg unterhalb des Suchschlitzes
-  await page.goto('katalog');
+  await page.goto('find');
   await page.getByRole('link', { name: 'Bestandsübersicht' }).click();
   await expect(page.getByRole('textbox', { name: 'Suche in der Bestandsübersicht' })).toBeVisible();
   

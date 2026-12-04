@@ -1,16 +1,15 @@
 import { test, expect } from '@playwright/test';
+import { search } from './instant-search';
 
 // Ticket #5801
 test('Bildschirmnutzung', async ({ page }) => {
 
   // Vorbereitung
-  await page.goto('katalog');
-  await page.locator('#token-input-c-field-').fill('Kafka Prozess');
-  await page.getByRole('button', { name: 'Jetzt suchen' }).click();
+  await page.goto('find');
+  await search(page, 'Kafka Prozess');
 
-  // Nach einer Suche ausgehend von der Startseite oder Suchschlitz auf Trefferliste beginnt die Seite mit dem Suchschlitz und nicht der DLA-Navigation
-  const url = page.url();
-  expect(url.endsWith('#tx_find')).toBe(true);
+  // Nach einer Suche bleibt der Suchschlitz im sichtbaren Bereich (Treffer werden ohne Neuladen der Seite angezeigt)
+  await expect(page.locator('.token-input-input-token input')).toBeInViewport();
 
   // Ausnutzung der vollen Breite bei Trefferlisten in der Smartphone-Ansicht
   const screenWidth = page.viewportSize().width;

@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { search } from './instant-search';
 
 // Ticket #5799
 test('Blättern Trefferliste', async ({ page }) => {
   // Vorbereitung
-  await page.goto('katalog');
-  await page.locator('#token-input-c-field-').fill('Gottfried Benn an Ilse Benn');
-  await page.getByRole('button', { name: 'Jetzt suchen' }).click();
+  await page.goto('find');
+  await search(page, 'Gottfried Benn an Ilse Benn');
 
   // Vor- und Zurückblättern in Trefferliste
   await page.getByRole('link', { name: '2', exact: true }).first().click();
@@ -16,9 +16,8 @@ test('Blättern Trefferliste', async ({ page }) => {
 
 test('Navigation Trefferliste', async ({ page }) => {
   // Vorbereitung
-  await page.goto('katalog');
-  await page.locator('#token-input-c-field-').fill('Gottfried Benn an Ilse Benn');
-  await page.getByRole('button', { name: 'Jetzt suchen' }).click();
+  await page.goto('find');
+  await search(page, 'Gottfried Benn an Ilse Benn');
 
   // Wechsel von Trefferliste in Detailansicht und wieder zurück
   await page.locator('#tx_find a[href*="/find/opac/id/HS00592439"]').first().click();
@@ -39,9 +38,8 @@ test('Navigation Trefferliste', async ({ page }) => {
 
 test('Blättern Detailseiten', async ({ page }) => {
   // Vorbereitung
-  await page.goto('katalog');
-  await page.locator('#token-input-c-field-').fill('Gottfried Benn an Ilse Benn');
-  await page.getByRole('button', { name: 'Jetzt suchen' }).click();
+  await page.goto('find');
+  await search(page, 'Gottfried Benn an Ilse Benn');
   await page.locator('#tx_find a[href*="/find/opac/id/HS00592439"]').first().click();
 
   // Vor- und Zurückblättern auf Ebene Detailansicht (dieser Test ist nur in der Desktopansicht möglich)
@@ -56,7 +54,8 @@ test('Blättern Detailseiten', async ({ page }) => {
     await expect(page.locator('.ctg-info-text')).toContainText("Treffer " + nummer);
   }
 
-  // Home-Button führt zu Startseite des Katalogs
+  // Home-Button führt zur Suche im ganzen Katalog
   await page.locator('.icon.bel-haus').click({ timeout: 10000 });
-  await expect(page).toHaveURL(new RegExp('/katalog/?'));
+  await expect(page).toHaveURL(new RegExp('/find/?$'));
+  await expect(page.locator('.ctg-info-text')).toContainText('Treffer 1-25 von');
 });

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { search, searchInput, waitForResults } from './instant-search';
 
 // Ticket #5804
 test('Facetten Basis', async ({ page }) => {
@@ -83,14 +84,16 @@ test('Hierachische Facetten', async ({ page }) => {
 test('Facette Sammlung', async ({ page }) => {
   await page.goto('find/?tx_find_find%5Bq%5D%5Bdefault%5D=schiller');
 
-  // erneute Suche löscht die Filterung
-  await page.locator('.token-input-input-token').locator('input').fill('Goethe');
-  await page.getByRole('button', { name: 'Jetzt suchen' }).click();
-  await expect(page.getByRole('heading', { name: 'Aktive Facetten' })).toBeHidden();
-
-  // Ausgewählte Sammlung wird nach erneuter Suche nicht zurückgesetzt
+  // Ausgewählte Facetten bleiben bei einer erneuten Suche erhalten
   await page.locator('#Sammlung').getByRole('heading', { name: 'Sammlung' }).locator('a').click();
   await page.locator('#Sammlung').getByRole('link', { name: 'COTTA:Cotta-Archiv (' }).click();
-  await page.getByRole('button', { name: 'Jetzt suchen' }).click();
   await expect(page.locator('.active-facets')).toContainText('COTTA:Cotta-Archiv');
+  await waitForResults(page);
+  await search(page, 'Goethe');
+  await expect(page.locator('.active-facets')).toContainText('COTTA:Cotta-Archiv');
+
+  // "alle Filter zurücksetzen" behält den Suchbegriff
+  await page.locator('.active-facets').getByRole('link', { name: 'alle Filter zurücksetzen' }).click();
+  await expect(page.getByRole('heading', { name: 'Aktive Facetten' })).toBeHidden();
+  await expect(searchInput(page)).toHaveValue('Goethe');
 });
