@@ -21,7 +21,7 @@ test('Merkliste', async ({ page }) => {
   await expect(page.locator('.watchlist-counter')).toContainText('(3)');
 
   await page.getByRole('link', { name: /Merkliste/ }).first().click({ force: true });
-  await expect(page.locator('h1')).toContainText('Merkliste');
+  await expect(page.locator('.watchlist-container h2')).toContainText('Merkliste');
   await expect(page.locator('#watchlist-list')).toContainText('Dreigroschenoper');
   await expect(page.locator('#watchlist-list li')).toHaveCount(3);
 

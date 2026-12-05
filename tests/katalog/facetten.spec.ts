@@ -30,7 +30,8 @@ test('Facetten Basis', async ({ page }) => {
   await page.locator('#Ort').getByRole('link', { name: 'Schillerplatz Stuttgart' }).click();
   await page.locator('#Ort').getByRole('link', { name: 'Darstellungsort' }).click();
   await waitForResults(page);
-  await page.locator('#FormUndInhalt').getByRole('link', { name: 'Druckgrafik' }).click();
+  // Textlink des Werts (der Ausschluss-Link daneben heißt „„Druckgrafik“ ausschließen“)
+  await page.locator('#FormUndInhalt').getByRole('link', { name: /^Druckgrafik/ }).click();
   await waitForResults(page);
 
   // Korrekte Anzeige: aktive Filter als Chips in der Werkzeugzeile

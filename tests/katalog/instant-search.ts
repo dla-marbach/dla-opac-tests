@@ -16,7 +16,7 @@ export function searchInput(page: Page) {
 /** Suchbegriff eingeben, absenden und auf die Trefferliste warten */
 export async function search(page: Page, text: string) {
   await searchInput(page).fill(text);
-  await page.getByRole('button', { name: 'Jetzt suchen' }).click();
+  await page.getByRole('button', { name: 'Suchen', exact: true }).click();
   await waitForResults(page);
 }
 

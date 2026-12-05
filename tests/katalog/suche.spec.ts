@@ -117,7 +117,7 @@ test('Suche nach ID', async ({ page }) => {
   await page.goto('katalog');
   // genau ein Treffer: Detailansicht
   await searchInput(page).fill('AK00393487');
-  await page.getByRole('button', { name: 'Jetzt suchen' }).click();
+  await page.getByRole('button', { name: 'Suchen', exact: true }).click();
   await expect(page).toHaveURL(/find\/opac\/id\/AK00393487/);
 });
 

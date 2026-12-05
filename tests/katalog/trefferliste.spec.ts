@@ -173,9 +173,9 @@ test('Ein Treffer', async ({ page }) => {
   // Anzeige Detailansicht bei einem Trefferergebnis
   await page.goto('katalog');
   await page.locator('.token-input-input-token input').fill('Cortázar Unzeiten Erzählungen 1993');
-  await page.getByRole('button', { name: 'Jetzt suchen' }).click();
+  await page.getByRole('button', { name: 'Suchen', exact: true }).click();
   await expect(page).toHaveURL(/\/find\/opac\/id\//);
-  await expect(page.locator('h2')).toContainText('Unzeiten : Erzählungen - 1. Aufl.');
+  await expect(page.locator('h1')).toContainText('Unzeiten : Erzählungen - 1. Aufl.');
 });
 
 test('Keine Treffer', async ({ page }) => {
