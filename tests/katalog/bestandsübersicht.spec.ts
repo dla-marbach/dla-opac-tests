@@ -4,7 +4,8 @@ test('Bestandsübersicht', async ({ page }) => {
 
   // Man gelangt zur Bestandsübersicht über einen Einstieg auf der Startseite des Katalogs
   await page.goto('katalog');
-  await page.getByRole('link', { name: 'Bestandsübersicht' }).first().click();
+  // Teaser „Bestandsübersicht: Nachlässe und Sammlungen“ (verlinkt ist nur „Nachlässe und Sammlungen“)
+  await page.getByRole('link', { name: /Bestandsübersicht|Nachlässe und Sammlungen/ }).first().click();
   await expect(page.getByRole('textbox', { name: 'Suche in der Bestandsübersicht' })).toBeVisible();
   
   // Eingabe Begriff Suchschlitz, bewirkt Aufklappen der ersten Hierarchie-Ebene,

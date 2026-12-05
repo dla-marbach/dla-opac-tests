@@ -75,21 +75,35 @@ test('Facette Zeit', async ({ page }) => {
   await page.locator('#from-histogramm-Zeit').fill('1800');
   await page.locator('#from-histogramm-Zeit').press('Tab');
   await page.locator('#till-histogramm-Zeit').fill('1801');
+  // die Auswahl gilt sofort (Enter oder Verlassen der Jahresfelder), ohne Schaltfläche
   await page.locator('#till-histogramm-Zeit').press('Enter');
-  await page.getByRole('link', { name: 'Anwenden' }).click();
   await waitForResults(page);
   await expect(filterChips(page)).toContainText('1800 bis 1801');
   await expect(page.locator('#myHistogram-Zeit')).toBeVisible();
 });
 
 test('Hierachische Facetten', async ({ page }) => {
+  // mehrere Suchen und Unterwerte (Ajax) nacheinander
+  test.slow();
   await page.goto('find/?tx_find_find%5Bq%5D%5Bdefault%5D=schiller');
 
   // Hierarchische Facette bei Personen und Körperschaften, Ort und Sprache
   await page.locator('#Personen').getByRole('link', { name: 'Schiller, Friedrich von (1759-1805)' }).click();
   await page.locator('#Personen').getByRole('link', { name: 'Verfasser/Urheber' }).click();
+  await waitForResults(page);
+  await expect(filterChips(page)).toContainText('Verfasser/Urheber');
+  // der Baum mit der Auswahl bleibt aufgeklappt, die Auswahl ist markiert (Unterwerte per Ajax, längere Wartezeit)
+  await expect(page.locator('#Personen ul.rolerelation a.activeFacet').filter({ hasText: 'Verfasser/Urheber' })).toBeVisible({ timeout: 15000 });
+
+  // andere hierarchische Facetten bleiben eingeklappt
+  await expect(page.locator('#Sprache .facetList')).toBeHidden();
+  await page.locator('#Sprache').getByRole('heading', { name: 'Sprache' }).locator('a').click();
   await page.locator('#Sprache').getByRole('link', { name: 'Deutsch' }).click();
+  await expect(page.locator('#Sprache ul.rolerelation li').first()).toContainText('Alle', { timeout: 15000 });
   await page.locator('#Sprache').getByRole('link', { name: 'Original' }).click();
+  await waitForResults(page);
+  await expect(filterChips(page)).toContainText('Original');
+  await expect(page.locator('#Sprache ul.rolerelation a.activeFacet').filter({ hasText: 'Original' })).toBeVisible({ timeout: 15000 });
 });
 
 test('Facette Sammlung', async ({ page }) => {
@@ -97,7 +111,7 @@ test('Facette Sammlung', async ({ page }) => {
 
   // Ausgewählte Facetten bleiben bei einer erneuten Suche erhalten
   await page.locator('#Sammlung').getByRole('heading', { name: 'Sammlung' }).locator('a').click();
-  await page.locator('#Sammlung').getByRole('link', { name: 'COTTA:Cotta-Archiv (' }).click();
+  await page.locator('#Sammlung').getByRole('link', { name: /^COTTA:Cotta-Archiv / }).first().click();
   await waitForResults(page);
   await expect(filterChips(page)).toContainText('COTTA:Cotta-Archiv');
   await search(page, 'Goethe');

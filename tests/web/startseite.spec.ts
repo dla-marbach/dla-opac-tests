@@ -6,7 +6,8 @@ test('Teaser', async ({ page, baseURL }) => {
   // Teaser (Inhaltselement Linkliste) auf der Startseite des Katalogs, falls vorhanden
   await page.goto('katalog');
   const regex = new RegExp(
-    `^.+\\.dla-marbach\\.de/(find/?\\??|index\\.php\\?id=\\d+&)(tx_find_find[^&]+=[^&]+(&tx_find_find[^&]+=[^&]+)*)$|^.+\\.dla-marbach\\.de/find/opac/id/(PE|BI)\\d{8}(/)?$`
+    // absolute Links (Produktion) oder relative (Platzhalter der lokalen Entwicklungsumgebung, .devfiles/init.sql)
+    `^(.+\\.dla-marbach\\.de)?/(find/?\\??|index\\.php\\?id=\\d+&)(tx_find_find[^&]+=[^&]+(&tx_find_find[^&]+=[^&]+)*)$|^(.+\\.dla-marbach\\.de)?/find/opac/id/(PE|BI)\\d{8}(/)?$`
   );
 
   const teaserElements = page.locator('.ctg-text-teaser');
