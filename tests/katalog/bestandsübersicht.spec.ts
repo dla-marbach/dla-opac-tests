@@ -2,9 +2,9 @@ import { test, expect } from '@playwright/test';
 
 test('Bestandsübersicht', async ({ page }) => {
 
-  // Man gelangt zur Bestandsübersicht über den Einstieg unterhalb des Suchschlitzes
-  await page.goto('find');
-  await page.getByRole('link', { name: 'Bestandsübersicht' }).click();
+  // Man gelangt zur Bestandsübersicht über einen Einstieg auf der Startseite des Katalogs
+  await page.goto('katalog');
+  await page.getByRole('link', { name: 'Bestandsübersicht' }).first().click();
   await expect(page.getByRole('textbox', { name: 'Suche in der Bestandsübersicht' })).toBeVisible();
   
   // Eingabe Begriff Suchschlitz, bewirkt Aufklappen der ersten Hierarchie-Ebene,
@@ -19,6 +19,6 @@ test('Bestandsübersicht', async ({ page }) => {
   const page1Promise = page.waitForEvent('popup');
   await page.locator('#BF00013127').locator('span.icon.bel-lupe').click();
   const page1 = await page1Promise;
-  await expect(page1.locator('.ctg-result-list').nth(1)).toContainText('D:Kafka, Franz°Weltsch');
+  await expect(page1.locator('ol.ctg-result-list')).toContainText('D:Kafka, Franz°Weltsch');
 
 });

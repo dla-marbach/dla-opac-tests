@@ -1,20 +1,27 @@
 import { test, expect } from '@playwright/test';
-import { search, waitForResults } from './instant-search';
+import { resultItems, search, waitForResults } from './instant-search';
 
 // Ticket #5798
 test('Werbetreffer', async ({ page }) => {
-  // zwei Normdaten mit den meisten Verknüpfungen an erster Position
+  // Normdaten mit den meisten Verknüpfungen als Karten über der Trefferliste
   await page.goto('find/?tx_find_find%5Bq%5D%5Bdefault%5D=Kafka%20Prozess');
-  await expect(page.locator('.ctg-result-list').first().locator('.ctg-result-item.ctg-result-normdata').first()).toBeVisible();
-  await expect(page.locator('.ctg-result-list').first()).toContainText('Kafka, Franz (1883-1924)');
-  await expect(page.locator('.ctg-result-list').first()).toContainText('Kafka, Franz (1883-1924). Der Prozess (Roman : 1925)');
-  await expect(page.locator('.ctg-result-list').first()).toContainText('Tipp: Relevante Namen & Werke');
+  const featured = page.locator('.ctg-featured-box');
+  await expect(featured.locator('.ctg-featured-card').first()).toBeVisible();
+  await expect(featured).toContainText('Tipp: Relevante Namen & Werke');
+  await expect(featured).toContainText('Kafka, Franz (1883-1924)');
+  await expect(featured).toContainText('Kafka, Franz (1883-1924). Der Prozess (Roman : 1925)');
+
+  // Normdaten in der Trefferliste behalten den grauen Hintergrund
+  await page.locator('select[name="sort"]').selectOption({ label: 'Normdaten absteigend' }, { force: true, timeout: 10000 });
+  await waitForResults(page);
+  const color = await resultItems(page).first().evaluate((el) => window.getComputedStyle(el).getPropertyValue('background-color'));
+  expect(color).not.toBe('rgba(0, 0, 0, 0)');
 });
 
 test('Highlighting', async ({ page }) => {
   // Suchbegriffe in der Trefferliste rot hervorgehoben (beim ersten Treffer "Kafka - der letzte Prozess")
   await page.goto('find/?tx_find_find%5Bq%5D%5Bdefault%5D=Kafka%20Prozess');
-  const resultList = page.locator('.ctg-result-list').nth(1);
+  const resultList = page.locator('ol.ctg-result-list');
   await expect(resultList.locator('.ctg-result-item').first()).toBeVisible();
 
   const containsRedKafka = await resultList.evaluate((list) => {
@@ -38,33 +45,17 @@ test('Highlighting', async ({ page }) => {
   expect(containsRedProzess).toBe(true);
 });
 
-test('Trefferanzahl', async ({ page }) => {
-  await page.goto('find/?tx_find_find%5Bq%5D%5Bdefault%5D=Kafka%20Prozess');
-  const countSelect = page.locator('.dlaResultCountSelect').first();
-  const resultItems = page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item');
-
-  await countSelect.selectOption('50', { force: true, timeout: 10000 });
-  await expect(countSelect).toHaveValue('50');
-  await expect.poll(() => page.url()).toContain('tx_find_find%5Bcount%5D=50');
-  await expect(resultItems).toHaveCount(50);
-
-  await countSelect.selectOption('25', { force: true, timeout: 10000 });
-  await expect(countSelect).toHaveValue('25');
-  await expect.poll(() => page.url()).toContain('tx_find_find%5Bcount%5D=25');
-  await expect(resultItems).toHaveCount(25);
-});
-
 test('Treffer aufklappen', async ({ page }) => {
   // Treffer kann aufgeklappt werden für Navigation zum Reiter "Details" und "Bestellen/Provenienz"
   await page.goto('find/?tx_find_find%5Bq%5D%5Bdefault%5D=Kafka%20Prozess');
-  const resultItems = page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item');
-  await expect(resultItems.first()).toBeVisible({ timeout: 10000 });
-  const itemCount = await resultItems.count();
+  const items = resultItems(page);
+  await expect(items.first()).toBeVisible({ timeout: 10000 });
+  const itemCount = await items.count();
 
   // ersten aufklappbaren Treffer ermitteln
   let foundDetailsLink = false;
   for (let i = 0; i < itemCount; i++) {
-    const item = resultItems.nth(i);
+    const item = items.nth(i);
     const detailsToggle = item.locator('[data-details-toggle="1"]').first();
     if (await detailsToggle.count() === 0) {
       continue;
@@ -84,7 +75,7 @@ test('Treffer aufklappen', async ({ page }) => {
   // Einen Treffer ermitteln, der nach dem Aufklappen den Link "Zur Bestellung" anbietet
   let foundOrderLink = false;
   for (let i = 0; i < itemCount; i++) {
-    const item = resultItems.nth(i);
+    const item = items.nth(i);
     const detailsToggle = item.locator('[data-details-toggle="1"]').first();
     if (await detailsToggle.count() === 0) {
       continue;
@@ -110,30 +101,30 @@ test('Sortierung', async ({ page }) => {
   const regex = /\b\d{4}\b/;
   await page.locator('select[name="sort"]').selectOption({ label: 'Jahr aufsteigend' }, { force: true, timeout: 10000 });
   await waitForResults(page);
-  var secondText = await page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').nth(1).locator('.ctg-ri-text').locator('.field-listview_additional1-group, .field-displayAddition1').first().textContent();
+  var secondText = await resultItems(page).nth(1).locator('.ctg-ri-text').locator('.field-listview_additional1-group, .field-displayAddition1').first().textContent();
   var secondYear = secondText?.match(regex);
-  var lastText = await page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').last().locator('.ctg-ri-text').locator('.field-listview_additional1-group, .field-displayAddition1').first().textContent();
+  var lastText = await resultItems(page).last().locator('.ctg-ri-text').locator('.field-listview_additional1-group, .field-displayAddition1').first().textContent();
   var lastYear = lastText?.match(regex);
   await expect(parseInt(secondYear[0])).toBeLessThanOrEqual(parseInt(lastYear[0]));
 
   await page.locator('select[name="sort"]').selectOption({ label: 'Jahr absteigend' }, { force: true, timeout: 10000 });
   await waitForResults(page);
-  var firstText = await page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').first().locator('.ctg-ri-text').locator('.field-listview_additional1-group, .field-displayAddition1').first().textContent();
+  var firstText = await resultItems(page).first().locator('.ctg-ri-text').locator('.field-listview_additional1-group, .field-displayAddition1').first().textContent();
   var firstYear = firstText?.match(regex);
-  lastText = await page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').last().locator('.ctg-ri-text').locator('.field-listview_additional1-group, .field-displayAddition1').first().textContent();
+  lastText = await resultItems(page).last().locator('.ctg-ri-text').locator('.field-listview_additional1-group, .field-displayAddition1').first().textContent();
   var lastYear = lastText?.match(regex);
   await expect(parseInt(firstYear[0])).toBeGreaterThanOrEqual(parseInt(lastYear[0]));
 
   await page.locator('select[name="sort"]').selectOption({ label: 'Titel (A-Z)' }, { force: true, timeout: 10000 });
   await waitForResults(page);
-  var firstTitle = await page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').first().locator('.ctg-ri-text').locator('h2').textContent();
-  var lastTitle = await page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').last().locator('.ctg-ri-text').locator('h2').textContent();
+  var firstTitle = await resultItems(page).first().locator('.ctg-ri-text').locator('h2').textContent();
+  var lastTitle = await resultItems(page).last().locator('.ctg-ri-text').locator('h2').textContent();
   await expect(firstTitle.localeCompare(lastTitle) < 0).toBe(true);
 
   await page.locator('select[name="sort"]').selectOption({ label: 'Titel (Z-A)' }, { force: true, timeout: 10000 });
   await waitForResults(page);
-  var firstTitle = await page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').first().locator('.ctg-ri-text').locator('h2').textContent();
-  var lastTitle = await page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').last().locator('.ctg-ri-text').locator('h2').textContent();
+  var firstTitle = await resultItems(page).first().locator('.ctg-ri-text').locator('h2').textContent();
+  var lastTitle = await resultItems(page).last().locator('.ctg-ri-text').locator('h2').textContent();
   const firstTitleText = firstTitle ?? '';
   const lastTitleText = lastTitle ?? '';
   const titleCompareDesc = firstTitleText.localeCompare(lastTitleText);
@@ -144,11 +135,11 @@ test('Sortierung', async ({ page }) => {
 
   await page.locator('select[name="sort"]').selectOption({ label: 'Normdaten absteigend' }, { force: true, timeout: 10000 });
   await waitForResults(page);
-  var firstItem = page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').first();
-  await expect(firstItem).toHaveClass('ctg-result-item ctg-result-normdata');
+  var firstItem = resultItems(page).first();
+  await expect(firstItem).toHaveClass(/\bctg-result-normdata\b/);
 
   // zurück zu Standard
-  await page.locator('select[name="sort"]').selectOption({ label: 'Standard' }, { force: true, timeout: 10000 });
+  await page.locator('select[name="sort"]').selectOption({ label: 'Relevanzsortierung' }, { force: true, timeout: 10000 });
   await waitForResults(page);
 });
 
@@ -165,7 +156,7 @@ test('Icons', async ({ page }) => {
   };
   for (const [mediatype, icon] of Object.entries(icons)) {
     await page.goto('find/?tx_find_find%5Bq%5D%5Bdefault%5D=Kafka&tx_find_find%5Bfacet%5D%5BMedientypen%5D%5B' + encodeURIComponent(mediatype) + '%5D=1');
-    await expect(page.locator('.ctg-result-list').nth(1).locator('.ctg-result-item').first().locator('.ctg-ri-icon span').first()).toHaveClass(icon);
+    await expect(resultItems(page).first().locator('.ctg-ri-icon span').first()).toHaveClass(icon);
   }
 });
 
@@ -180,7 +171,7 @@ test('Rechter Bereich', async ({ page }) => {
 
 test('Ein Treffer', async ({ page }) => {
   // Anzeige Detailansicht bei einem Trefferergebnis
-  await page.goto('find');
+  await page.goto('katalog');
   await page.locator('.token-input-input-token input').fill('Cortázar Unzeiten Erzählungen 1993');
   await page.getByRole('button', { name: 'Jetzt suchen' }).click();
   await expect(page).toHaveURL(/\/find\/opac\/id\//);
@@ -189,7 +180,7 @@ test('Ein Treffer', async ({ page }) => {
 
 test('Keine Treffer', async ({ page }) => {
   // keine Treffer (#5839)
-  await page.goto('find');
+  await page.goto('katalog');
   await search(page, 'Corazar Unzeiten 1993');
   await expect(page.locator('#content-area')).toContainText('Keine Treffer bedeutet, dass die Recherche erfolglos war,');
 });

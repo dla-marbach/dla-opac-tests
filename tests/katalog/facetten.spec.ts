@@ -1,18 +1,18 @@
 import { test, expect } from '@playwright/test';
-import { search, searchInput, waitForResults } from './instant-search';
+import { filterChips, search, searchInput, tile, waitForResults } from './instant-search';
 
 // Ticket #5804
 test('Facetten Basis', async ({ page }) => {
   await page.goto('find/?tx_find_find%5Bq%5D%5Bdefault%5D=schiller');
 
-  // erste 3 Facetten sind aufgeklappt: Medientyp, Form und Inhalt, Medium
+  // erste Facetten sind aufgeklappt: Medientyp (Kacheln), Digitale Medien, Form und Inhalt, Medium
   // Link heißt seit adaea4b (dla-opac-ng) „mehr zeigen“, vorher „alle zeigen“
-  await expect(page.locator('#Medientypen').getByRole('link', { name: 'Gedrucktes' })).toBeVisible();
+  await expect(tile(page, 'Medientypen', 'Gedrucktes')).toBeVisible();
+  await expect(page.locator('#Zugang').getByRole('link', { name: /^weltweit/ })).toBeVisible();
   await expect(page.locator('#FormUndInhalt').getByRole('listitem').filter({ hasText: /mehr zeigen|alle zeigen/ })).toBeVisible();
   await expect(page.locator('#Medium').getByRole('listitem').filter({ hasText: /mehr zeigen|alle zeigen/ })).toBeVisible();
 
   // alle Facetten vorhanden
-  await expect(page.locator('#Digital').getByRole('link', { name: 'nur digitale Medien' })).toBeVisible();
   await expect(page.locator('#Personen')).toBeVisible();
   await expect(page.locator('#Zeit')).toBeVisible();
   await expect(page.locator('#Thema')).toBeVisible();
@@ -24,36 +24,46 @@ test('Facetten Basis', async ({ page }) => {
   await expect(page.locator('#Bibliographie')).toBeVisible();
 
   // Mehrere Facettenwerte auswählen
-  await page.locator('#Medientypen').getByRole('link', { name: 'Bilder und Objekte' }).click();
+  await tile(page, 'Medientypen', 'Bilder und Objekte').click();
+  await waitForResults(page);
   await page.locator('#Ort').getByRole('heading', { name: 'Ort' }).locator('a').click();
   await page.locator('#Ort').getByRole('link', { name: 'Schillerplatz Stuttgart' }).click();
   await page.locator('#Ort').getByRole('link', { name: 'Darstellungsort' }).click();
+  await waitForResults(page);
   await page.locator('#FormUndInhalt').getByRole('link', { name: 'Druckgrafik' }).click();
+  await waitForResults(page);
 
-  // Korrekte Anzeige
-  await page.waitForLoadState();
+  // Korrekte Anzeige: aktive Filter als Chips in der Werkzeugzeile
   await expect(page.locator('#content-area')).toContainText('Säkularfeier');
-  await expect(page.getByRole('heading', { name: 'Aktive Facetten' })).toBeVisible();
-  await expect(page.locator('.active-facets')).toContainText('alle Filter zurücksetzen');
-  await expect(page.locator('.active-facets')).toContainText('Schillerplatz Stuttgart in Funktion Darstellungsort');
-  await expect(page.locator('.active-facets')).toContainText('Bilder und Objekte');
+  await expect(filterChips(page)).toContainText('alle Filter aufheben');
+  await expect(filterChips(page)).toContainText('Schillerplatz Stuttgart in Funktion Darstellungsort');
+  await expect(filterChips(page)).toContainText('Bilder und Objekte');
 
-  // alles zurücksetzen
-  await page.locator('.active-facets').getByRole('link', { name: 'alle Filter zurücksetzen' }).click();
-  await expect(page.getByRole('heading', { name: 'Aktive Facetten' })).toBeHidden();
+  // alles zurücksetzen, der Suchbegriff bleibt
+  await filterChips(page).getByRole('link', { name: 'alle Filter aufheben' }).click();
+  await waitForResults(page);
+  await expect(filterChips(page)).toHaveCount(0);
+  await expect(searchInput(page)).toHaveValue('schiller');
 });
 
 test('Facetten Ausschluss', async ({ page }) => {
   await page.goto('find/?tx_find_find%5Bq%5D%5Bdefault%5D=schiller');
 
-  // Werte in Facette ausschließen
-  await page.locator('#Medientypen').getByRole('listitem').filter({ hasText: 'Gedrucktes' }).locator('.facetExclude').click();
-  await expect(page.locator('.active-facets').filter({ hasText: 'Gedrucktes' })).toBeVisible();
-  const link = page.locator('.active-facets').getByRole('link', { name: 'Gedrucktes' });
-  const textDecoration = await link.evaluate((el) => {
+  // Wert einer Kachel ausschließen (Schaltfläche erscheint beim Überfahren der Kachel)
+  await page.locator('#Medientypen .ctg-tile').filter({ has: page.locator('.ctg-tile-link[aria-label^="Gedrucktes ("]') }).hover();
+  await page.locator('#Medientypen').getByRole('link', { name: '„Gedrucktes“ ausschließen' }).click();
+  await waitForResults(page);
+  const chip = filterChips(page).locator('.ctg-chip-excluded').filter({ hasText: 'Gedrucktes' });
+  await expect(chip).toBeVisible();
+  const textDecoration = await chip.locator('.ctg-chip-value').evaluate((el) => {
     return window.getComputedStyle(el).getPropertyValue('text-decoration');
   });
   expect(textDecoration).toContain('line-through');
+
+  // Werte in einer Facettenliste ausschließen
+  await page.locator('#FormUndInhalt').getByRole('listitem').first().locator('.facetExclude').click();
+  await waitForResults(page);
+  await expect(filterChips(page).locator('.ctg-chip-excluded')).toHaveCount(2);
 });
 
 test('Facette Zeit', async ({ page }) => {
@@ -67,7 +77,8 @@ test('Facette Zeit', async ({ page }) => {
   await page.locator('#till-histogramm-Zeit').fill('1801');
   await page.locator('#till-histogramm-Zeit').press('Enter');
   await page.getByRole('link', { name: 'Anwenden' }).click();
-  await expect(page.locator('.active-facets')).toContainText('1800 bis 1801');
+  await waitForResults(page);
+  await expect(filterChips(page)).toContainText('1800 bis 1801');
   await expect(page.locator('#myHistogram-Zeit')).toBeVisible();
 });
 
@@ -87,13 +98,14 @@ test('Facette Sammlung', async ({ page }) => {
   // Ausgewählte Facetten bleiben bei einer erneuten Suche erhalten
   await page.locator('#Sammlung').getByRole('heading', { name: 'Sammlung' }).locator('a').click();
   await page.locator('#Sammlung').getByRole('link', { name: 'COTTA:Cotta-Archiv (' }).click();
-  await expect(page.locator('.active-facets')).toContainText('COTTA:Cotta-Archiv');
   await waitForResults(page);
+  await expect(filterChips(page)).toContainText('COTTA:Cotta-Archiv');
   await search(page, 'Goethe');
-  await expect(page.locator('.active-facets')).toContainText('COTTA:Cotta-Archiv');
+  await expect(filterChips(page)).toContainText('COTTA:Cotta-Archiv');
 
-  // "alle Filter zurücksetzen" behält den Suchbegriff
-  await page.locator('.active-facets').getByRole('link', { name: 'alle Filter zurücksetzen' }).click();
-  await expect(page.getByRole('heading', { name: 'Aktive Facetten' })).toBeHidden();
+  // Filter über das X am Chip entfernen, der Suchbegriff bleibt
+  await filterChips(page).locator('.ctg-chip').filter({ hasText: 'COTTA:Cotta-Archiv' }).getByRole('link').click();
+  await waitForResults(page);
+  await expect(filterChips(page)).toHaveCount(0);
   await expect(searchInput(page)).toHaveValue('Goethe');
 });
