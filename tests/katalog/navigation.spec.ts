@@ -1,31 +1,37 @@
 import { test, expect } from '@playwright/test';
+import { resultItems, search, searchInput } from './instant-search';
 
 // Ticket #5799
-test('Blättern Trefferliste', async ({ page }) => {
+test('Mehr laden', async ({ page }) => {
   // Vorbereitung
   await page.goto('katalog');
-  await page.locator('#token-input-c-field-').fill('Gottfried Benn an Ilse Benn');
-  await page.getByRole('button', { name: 'Jetzt suchen' }).click();
+  await search(page, 'Gottfried Benn an Ilse Benn');
+  await expect(resultItems(page)).toHaveCount(25);
+  await expect(page.locator('.ctg-more-info')).toContainText(/^25 von [\d.]+ Treffern angezeigt$/);
 
-  // Vor- und Zurückblättern in Trefferliste
-  await page.getByRole('link', { name: '2', exact: true }).first().click();
-  await expect(page.locator('#tx_find')).toContainText('Treffer 26-50');
-  await page.getByRole('link', { name: '1', exact: true }).first().click();
-  await expect(page.locator('#tx_find')).toContainText('Treffer 1-25');
+  // „Mehr laden“ hängt die nächsten Treffer an (statt Blättern)
+  await page.getByRole('button', { name: 'Mehr laden' }).click();
+  await expect(resultItems(page)).toHaveCount(50);
+  await expect(page.locator('.ctg-more-info')).toContainText(/^50 von [\d.]+ Treffern angezeigt$/);
+
+  // Zurück aus der Detailansicht: alle geladenen Treffer sind wieder da
+  await resultItems(page).nth(30).locator('a[href*="/opac/id/"]').first().click();
+  await expect(page).toHaveURL(/\/opac\/id\//);
+  await page.goBack();
+  await expect(resultItems(page)).toHaveCount(50);
 });
 
 test('Navigation Trefferliste', async ({ page }) => {
   // Vorbereitung
   await page.goto('katalog');
-  await page.locator('#token-input-c-field-').fill('Gottfried Benn an Ilse Benn');
-  await page.getByRole('button', { name: 'Jetzt suchen' }).click();
+  await search(page, 'Gottfried Benn an Ilse Benn');
 
   // Wechsel von Trefferliste in Detailansicht und wieder zurück
-  await page.locator('#tx_find a[href*="/find/opac/id/HS00592439"]').first().click();
+  await page.locator('#tx_find a[href*="/find/opac/id/HS00592439"]:visible').first().click();
   await expect(page.locator('h2')).toContainText('Benn, Gottfried an Benn, Ilse [Briefe]');
   await page.getByRole('link', { name: 'Ergebnisliste' }).click();
-  await expect(page.locator('div.row.ctg-info-actions').locator('*', { hasText: 'Treffer 1-25' }).first()).toBeVisible();
-  await expect(page.locator('li.token-input-input-token input')).toHaveValue('Gottfried Benn an Ilse Benn');
+  await expect(resultItems(page).first()).toBeVisible();
+  await expect(searchInput(page)).toHaveValue('Gottfried Benn an Ilse Benn');
 
   // Zurück-Button des Browsers
   await page.goBack();
@@ -40,9 +46,8 @@ test('Navigation Trefferliste', async ({ page }) => {
 test('Blättern Detailseiten', async ({ page }) => {
   // Vorbereitung
   await page.goto('katalog');
-  await page.locator('#token-input-c-field-').fill('Gottfried Benn an Ilse Benn');
-  await page.getByRole('button', { name: 'Jetzt suchen' }).click();
-  await page.locator('#tx_find a[href*="/find/opac/id/HS00592439"]').first().click();
+  await search(page, 'Gottfried Benn an Ilse Benn');
+  await page.locator('#tx_find a[href*="/find/opac/id/HS00592439"]:visible').first().click();
 
   // Vor- und Zurückblättern auf Ebene Detailansicht (dieser Test ist nur in der Desktopansicht möglich)
   if (page.viewportSize().width > 768) {
@@ -56,7 +61,9 @@ test('Blättern Detailseiten', async ({ page }) => {
     await expect(page.locator('.ctg-info-text')).toContainText("Treffer " + nummer);
   }
 
-  // Home-Button führt zu Startseite des Katalogs
+  // Home-Button führt zur Startseite des Katalogs
   await page.locator('.icon.bel-haus').click({ timeout: 10000 });
-  await expect(page).toHaveURL(new RegExp('/katalog/?'));
+  await expect(page).toHaveURL(new RegExp('/katalog/?$'));
+  await expect(searchInput(page)).toHaveValue('');
+  await expect(resultItems(page)).toHaveCount(0);
 });
