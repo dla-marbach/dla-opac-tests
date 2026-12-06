@@ -28,6 +28,61 @@ test('Suchschlitz', async ({ page }) => {
   await expect(resultItems(page).first()).toContainText(/Dürrenmatt\s*[^a-zA-Z0-9]*\s*Besuch/i);
 });
 
+test('Leere Suche', async ({ page }) => {
+  // Lupe ohne Suchbegriff auf der Startseite: Trefferliste aller Datensätze (z.B. für den Download)
+  await page.goto('katalog');
+  await page.getByRole('button', { name: 'Suchen', exact: true }).click();
+  await expect(page).toHaveURL(/\/find\/?\?tx_find_find%5Bq%5D%5Bdefault%5D=$/);
+  await waitForResults(page);
+  await expect(resultItems(page).first()).toBeVisible();
+  await expect(page.locator('.dataservice-search-download')).toBeVisible();
+
+  // Zurück zur Startseite und wieder vor zu allen Datensätzen, ohne Neuladen
+  await page.goBack();
+  await expect(page).toHaveURL(/\/katalog\/?$/);
+  await expect(resultItems(page).first()).toBeHidden();
+  await page.goForward();
+  await waitForResults(page);
+  await expect(resultItems(page).first()).toBeVisible();
+
+  // Leeren des Suchfelds (X) führt weiterhin zur Startseite
+  await searchInput(page).pressSequentially('kafka');
+  await waitForResults(page);
+  await page.locator('.ctg-search-autocomplete-button > a').click();
+  await expect(page).toHaveURL(/\/katalog\/?$/);
+
+  // auf der Trefferliste ebenso: Absenden ohne Suchbegriff zeigt alle Datensätze
+  await page.goto('find/?tx_find_find%5Bq%5D%5Bdefault%5D=kafka');
+  await searchInput(page).fill('');
+  await page.getByRole('button', { name: 'Suchen', exact: true }).click();
+  await expect(page).toHaveURL(/\/find\/?\?tx_find_find%5Bq%5D%5Bdefault%5D=$/);
+  await waitForResults(page);
+  await expect(resultItems(page).first()).toBeVisible();
+});
+
+test('Pfeiltasten im Suchschlitz', async ({ page }) => {
+  // Hoch und Runter scrollen die Seite, sobald der Cursor am Anfang bzw. Ende steht (im einzeiligen Feld sonst ohne
+  // Wirkung); steht der Cursor dazwischen, bleibt das Verhalten des Textfelds (Cursor an den Anfang bzw. das Ende)
+  await page.goto('find/?tx_find_find%5Bq%5D%5Bdefault%5D=kafka');
+  await waitForResults(page);
+  const scrollY = () => page.evaluate(() => window.scrollY);
+  const input = searchInput(page);
+  const caret = (position: number) => input.evaluate((element: HTMLInputElement, at) => element.setSelectionRange(at, at), position);
+  await input.focus();
+  await caret(5);
+  await input.press('ArrowDown');
+  await input.press('ArrowDown');
+  await expect.poll(scrollY).toBe(80);
+  await expect(input).toBeFocused();
+
+  await caret(2);
+  await input.press('ArrowUp');
+  expect(await scrollY()).toBe(80);
+  await input.press('ArrowUp');
+  await expect.poll(scrollY).toBe(40);
+  await expect(input).toHaveValue('kafka');
+});
+
 test('Suchschlitz Normdaten', async ({ page }) => {
   // "Tipp: Relevante Namen & Werke": Namen und Werke in zwei Spalten, zunächst je zwei Karten
   await page.goto('katalog');
