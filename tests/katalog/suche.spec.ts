@@ -1,32 +1,18 @@
 import { test, expect } from '@playwright/test';
-import { filterChips, resultCount, resultItems, search, searchInput, suggestion, tile, waitForResults } from './instant-search';
+import { featuredCard, filterChips, resultCount, resultItems, search, searchInput, tile, waitForResults } from './instant-search';
 
 // Ticket #5796
-test('Suchschlitz Vorschläge', async ({ page }) => {
+test('Suchschlitz', async ({ page }) => {
   await page.goto('katalog');
 
-  // Beim Tippen erscheinen passende Namen und Werke als Chips unter dem Suchschlitz
-  await searchInput(page).pressSequentially('dürr');
-  await expect(suggestion(page, 'Dürrenmatt, Friedrich (1921-1990)')).toBeVisible();
-
-  // auch zum letzten Wort, wenn der ganze Text keine Namen und Werke liefert
-  await searchInput(page).pressSequentially(' kaf');
-  await expect(suggestion(page, 'Kafka, Franz (1883-1924)')).toBeVisible();
-
-  // per Tastatur: Pfeil runter springt auf den ersten Vorschlag, Enter übernimmt ihn in den Suchschlitz
-  await searchInput(page).fill('');
+  // Beim Tippen erscheint die Trefferliste ohne Neuladen der Seite
   await searchInput(page).pressSequentially('kafka');
-  await expect(suggestion(page, 'Kafka, Franz (1883-1924)')).toBeVisible();
-  await searchInput(page).press('ArrowDown');
-  await expect(page.locator('.ctg-hd-suggest-chip').first()).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('.token-input-token')).toHaveCount(1);
-  await expect(searchInput(page)).toHaveValue('');
+  await expect(page).toHaveURL(/\/find\/?\?/);
   await waitForResults(page);
+  await expect(resultItems(page).first()).toBeVisible();
 
   // Löschen der Sucheingaben über X (rechts im Suchschlitz): zurück zur Startseite des Katalogs
   await page.locator('.ctg-search-autocomplete-button > a').click();
-  await expect(page.locator('.token-input-token')).toHaveCount(0);
   await expect(searchInput(page)).toHaveValue('');
   await expect(page).toHaveURL(/\/katalog\/?$/);
   await expect(page.locator('.ctg-search-autocomplete-button > a')).toBeHidden();
@@ -43,28 +29,38 @@ test('Suchschlitz Vorschläge', async ({ page }) => {
 });
 
 test('Suchschlitz Normdaten', async ({ page }) => {
+  // "Tipp: Relevante Namen & Werke": Namen und Werke in zwei Spalten, zunächst je zwei Karten
   await page.goto('katalog');
+  await search(page, 'Dürrenmatt Physiker');
+  // Spalten ohne sichtbare Überschrift, die Listen sind für Screenreader beschriftet
+  const names = page.locator('.ctg-featured-column').filter({ has: page.getByRole('list', { name: 'Namen', exact: true }) });
+  await expect(names.locator('.ctg-featured-card:visible')).toHaveCount(2);
+  await names.getByRole('button', { name: 'mehr zeigen' }).click();
+  await expect(names.locator('.ctg-featured-card:visible')).toHaveCount(6);
 
-  // ausgewählte Namen und Werke stehen als Chips im Suchschlitz, dahinter können weitere Begriffe eingetragen werden
-  await searchInput(page).pressSequentially('dürr');
-  await suggestion(page, 'Dürrenmatt, Friedrich (1921-1990)').click();
-  await expect(page.locator('.token-input-token')).toContainText('Dürrenmatt, Friedrich (1921-1990)');
-  await searchInput(page).pressSequentially('Physiker');
-  // Werke: Titel mit Nachnamen
-  await suggestion(page, 'Die Physiker (Drama : 1962)').click();
-  await expect(page.locator('.token-input-token')).toHaveCount(2);
-  await expect(page.locator('.token-input-token').nth(1)).toContainText('Die Physiker (Drama : 1962) · Dürrenmatt');
+  // Suche nach genau einem Namen: Filter-Chip, der Suchschlitz wird geleert
+  await featuredCard(page, 'Dürrenmatt, Friedrich (1921-1990)').getByRole('link', { name: /^Nach dieser Person suchen/ }).click();
+  await waitForResults(page);
+  await expect(searchInput(page)).toHaveValue('');
+  await expect(filterChips(page)).toContainText('Person: Dürrenmatt, Friedrich (1921-1990)');
+  await expect(page).toHaveURL(/Normdatum%5D%5BPE00000565%5D=1/);
+
+  // weiteres Werk dazu (Titel mit Namen), Begriffe im Suchschlitz schränken weiter ein
+  await featuredCard(page, 'Dürrenmatt, Friedrich (1921-1990). Die Physiker (Drama : 1962)').getByRole('link', { name: /^Nach diesem Werk suchen/ }).click();
+  await waitForResults(page);
+  await expect(filterChips(page)).toContainText('Werk: Dürrenmatt, Friedrich (1921-1990). Die Physiker (Drama : 1962)');
   await search(page, '1962');
   await expect(resultItems(page).first()).toContainText('Physiker');
   await expect(resultItems(page).first()).toContainText('Dürrenmatt');
 
-  // Einschränkung auf einen Medientyp über die Facette; sie bleibt erhalten, wenn der Suchschlitz geleert wird
+  // Einschränkung auf einen Medientyp über die Facette; Filter bleiben erhalten, wenn der Suchschlitz geleert wird
   await tile(page, 'Medientypen', 'Gedrucktes').click();
   await waitForResults(page);
   await page.locator('.ctg-search-autocomplete-button > a').click();
-  await expect(page.locator('.token-input-token')).toHaveCount(0);
   await waitForResults(page);
+  await expect(searchInput(page)).toHaveValue('');
   await expect(filterChips(page)).toContainText('Gedrucktes');
+  await expect(filterChips(page)).toContainText('Person: Dürrenmatt');
 
   const elements = resultItems(page);
   const elementsCount = await elements.count();
@@ -75,6 +71,22 @@ test('Suchschlitz Normdaten', async ({ page }) => {
     await expect(listItem.locator('.ctg-ri-icon').locator('span').first()).toHaveClass(/\bbel-mage?\b/);
   }
 
+});
+
+test('Alte Links mit Namen und Werken im Suchtext', async ({ page }) => {
+  // früher standen ausgewählte Namen und Werke als searchEntity_id_mv:ID im Suchtext, jetzt als Filter
+  await page.goto('find/?tx_find_find%5Bq%5D%5Bdefault%5D=searchEntity_id_mv%3APE00000565%20Physiker');
+  await expect(page).toHaveURL(/Normdatum%5D%5BPE00000565%5D=1/);
+  await waitForResults(page);
+  await expect(searchInput(page)).toHaveValue('Physiker');
+  await expect(filterChips(page)).toContainText('Person: Dürrenmatt, Friedrich (1921-1990)');
+
+  // Filter über den Chip aufheben, der Suchtext bleibt
+  await filterChips(page).locator('.ctg-chip a').click();
+  await waitForResults(page);
+  await expect(filterChips(page)).toHaveCount(0);
+  await expect(page).not.toHaveURL(/Normdatum/);
+  await expect(searchInput(page)).toHaveValue('Physiker');
 });
 
 
@@ -157,4 +169,21 @@ test('Erweiterte Suche', async ({ page }) => {
   await filterChips(page).locator('.ctg-chip').filter({ hasText: 'Prozess' }).getByRole('link').click();
   await waitForResults(page);
   await expect(row.locator('input')).toHaveValue('');
+
+  // weiteres Feld: X entfernt nur diese Zeile
+  await page.getByRole('button', { name: 'Feld hinzufügen' }).click();
+  await expect(page.locator('.ctg-hd-extended-row')).toHaveCount(2);
+  await page.locator('.ctg-hd-extended-row').nth(1).getByRole('button', { name: 'Feld entfernen' }).click();
+  await expect(page.locator('.ctg-hd-extended-row')).toHaveCount(1);
+
+  // X des einzigen Felds leert die erweiterte Suche und schließt sie
+  await row.locator('select').selectOption({ label: 'Titel' });
+  await row.locator('input').pressSequentially('Prozess', { delay: 50 });
+  await expect(page).toHaveURL(/tx_find_find%5Bq%5D%5Btitle%5D=Prozess/);
+  await waitForResults(page);
+  await row.getByRole('button', { name: 'Erweiterte Suche leeren und schließen' }).click();
+  await waitForResults(page);
+  await expect(page.locator('.ctg-hd-extended')).toBeHidden();
+  await expect(page).not.toHaveURL(/%5Btitle%5D=/);
+  await expect(page.getByRole('button', { name: 'Erweiterte Suche' })).toBeFocused();
 });

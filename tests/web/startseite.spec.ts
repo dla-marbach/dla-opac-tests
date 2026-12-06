@@ -70,7 +70,7 @@ test('Einstieg in den Katalog', async ({ page }) => {
   expect(footerColor).toContain('rgb(0, 0, 0)');
 
   // Suchen wechselt ohne Neuladen auf die Trefferliste, die Trefferliste ohne Suche leitet auf die Startseite
-  await page.locator('.token-input-input-token input').pressSequentially('Kafka', { delay: 50 });
+  await page.locator('.searchForm .inputType-text').pressSequentially('Kafka', { delay: 50 });
   await expect(page).toHaveURL(/\/find\/?\?/);
   await expect(page.locator('ol.ctg-result-list .ctg-result-item').first()).toBeVisible();
   await page.goto('find');

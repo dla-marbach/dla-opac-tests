@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { resultItems, search, waitForResults } from './instant-search';
+import { resultItems, search, searchInput, sortBy, waitForResults } from './instant-search';
 
 // Ticket #5798
 test('Werbetreffer', async ({ page }) => {
@@ -12,7 +12,7 @@ test('Werbetreffer', async ({ page }) => {
   await expect(featured).toContainText('Kafka, Franz (1883-1924). Der Prozess (Roman : 1925)');
 
   // Normdaten in der Trefferliste behalten den grauen Hintergrund
-  await page.locator('select[name="sort"]').selectOption({ label: 'Normdaten absteigend' }, { force: true, timeout: 10000 });
+  await sortBy(page, 'Normdaten absteigend');
   await waitForResults(page);
   const color = await resultItems(page).first().evaluate((el) => window.getComputedStyle(el).getPropertyValue('background-color'));
   expect(color).not.toBe('rgba(0, 0, 0, 0)');
@@ -99,7 +99,7 @@ test('Sortierung', async ({ page }) => {
   // Sortierungen (ersten und letzten Eintrag auf der Seite miteinander vergleichen)
   await page.goto('find/?tx_find_find%5Bq%5D%5Bdefault%5D=Kafka%20Prozess');
   const regex = /\b\d{4}\b/;
-  await page.locator('select[name="sort"]').selectOption({ label: 'Jahr aufsteigend' }, { force: true, timeout: 10000 });
+  await sortBy(page, 'Jahr aufsteigend');
   await waitForResults(page);
   var secondText = await resultItems(page).nth(1).locator('.ctg-ri-text').locator('.field-listview_additional1-group, .field-displayAddition1').first().textContent();
   var secondYear = secondText?.match(regex);
@@ -107,7 +107,7 @@ test('Sortierung', async ({ page }) => {
   var lastYear = lastText?.match(regex);
   await expect(parseInt(secondYear[0])).toBeLessThanOrEqual(parseInt(lastYear[0]));
 
-  await page.locator('select[name="sort"]').selectOption({ label: 'Jahr absteigend' }, { force: true, timeout: 10000 });
+  await sortBy(page, 'Jahr absteigend');
   await waitForResults(page);
   var firstText = await resultItems(page).first().locator('.ctg-ri-text').locator('.field-listview_additional1-group, .field-displayAddition1').first().textContent();
   var firstYear = firstText?.match(regex);
@@ -115,13 +115,13 @@ test('Sortierung', async ({ page }) => {
   var lastYear = lastText?.match(regex);
   await expect(parseInt(firstYear[0])).toBeGreaterThanOrEqual(parseInt(lastYear[0]));
 
-  await page.locator('select[name="sort"]').selectOption({ label: 'Titel (A-Z)' }, { force: true, timeout: 10000 });
+  await sortBy(page, 'Titel (A-Z)');
   await waitForResults(page);
   var firstTitle = await resultItems(page).first().locator('.ctg-ri-text').locator('h2').textContent();
   var lastTitle = await resultItems(page).last().locator('.ctg-ri-text').locator('h2').textContent();
   await expect(firstTitle.localeCompare(lastTitle) < 0).toBe(true);
 
-  await page.locator('select[name="sort"]').selectOption({ label: 'Titel (Z-A)' }, { force: true, timeout: 10000 });
+  await sortBy(page, 'Titel (Z-A)');
   await waitForResults(page);
   var firstTitle = await resultItems(page).first().locator('.ctg-ri-text').locator('h2').textContent();
   var lastTitle = await resultItems(page).last().locator('.ctg-ri-text').locator('h2').textContent();
@@ -133,13 +133,13 @@ test('Sortierung', async ({ page }) => {
   const lastStartsWithZ = /^[Zz]/.test(lastTitleText.trim());
   await expect(titleCompareDesc > 0 || (firstStartsWithSpecialChar && lastStartsWithZ)).toBe(true);
 
-  await page.locator('select[name="sort"]').selectOption({ label: 'Normdaten absteigend' }, { force: true, timeout: 10000 });
+  await sortBy(page, 'Normdaten absteigend');
   await waitForResults(page);
   var firstItem = resultItems(page).first();
   await expect(firstItem).toHaveClass(/\bctg-result-normdata\b/);
 
   // zurück zu Standard
-  await page.locator('select[name="sort"]').selectOption({ label: 'Relevanzsortierung' }, { force: true, timeout: 10000 });
+  await sortBy(page, 'Relevanzsortierung');
   await waitForResults(page);
 });
 
@@ -172,7 +172,7 @@ test('Rechter Bereich', async ({ page }) => {
 test('Ein Treffer', async ({ page }) => {
   // Anzeige Detailansicht bei einem Trefferergebnis
   await page.goto('katalog');
-  await page.locator('.token-input-input-token input').fill('Cortázar Unzeiten Erzählungen 1993');
+  await searchInput(page).fill('Cortázar Unzeiten Erzählungen 1993');
   await page.getByRole('button', { name: 'Suchen', exact: true }).click();
   await expect(page).toHaveURL(/\/find\/opac\/id\//);
   await expect(page.locator('h1')).toContainText('Unzeiten : Erzählungen - 1. Aufl.');

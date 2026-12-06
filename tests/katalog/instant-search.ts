@@ -8,9 +8,9 @@ export async function waitForResults(page: Page) {
   await expect(page.locator('#content-area[aria-busy]')).toHaveCount(0, { timeout: 20000 });
 }
 
-/** Suchschlitz (Text ohne ausgewählte Namen und Werke) */
+/** Suchschlitz */
 export function searchInput(page: Page) {
-  return page.locator('.token-input-input-token input');
+  return page.locator('.searchForm .inputType-text');
 }
 
 /** Suchbegriff eingeben, absenden und auf die Trefferliste warten */
@@ -40,7 +40,13 @@ export function tile(page: Page, facet: string, label: string) {
   return page.locator(`#${facet} .ctg-tile-link[aria-label^="${label} ("]`);
 }
 
-/** Vorschlag „Namen & Werke“ unter dem Suchschlitz */
-export function suggestion(page: Page, text: string | RegExp) {
-  return page.locator('.ctg-hd-suggest-chip').filter({ hasText: text });
+/** Karte im Kasten „Tipp: Relevante Namen & Werke“ über der Trefferliste */
+export function featuredCard(page: Page, text: string | RegExp) {
+  return page.locator('.ctg-featured-card').filter({ has: page.locator('.ctg-featured-link', { hasText: text }) });
+}
+
+/** Sortierung wählen (Kasten in der Werkzeugzeile öffnet die Optionen als Links) */
+export async function sortBy(page: Page, label: string) {
+  await page.locator('.ctg-sort summary').click();
+  await page.locator('.ctg-sort-menu').getByRole('link', { name: label, exact: true }).click();
 }
