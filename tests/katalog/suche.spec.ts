@@ -38,15 +38,15 @@ test('Suchschlitz Normdaten', async ({ page }) => {
   await names.getByRole('button', { name: 'mehr zeigen' }).click();
   await expect(names.locator('.ctg-featured-card:visible')).toHaveCount(6);
 
-  // Suche nach genau einem Namen: Filter-Chip, der Suchschlitz wird geleert
-  await featuredCard(page, 'Dürrenmatt, Friedrich (1921-1990)').getByRole('link', { name: /^Nach dieser Person suchen/ }).click();
+  // Filter auf genau einen Namen wie bei einer Facette: Filter-Chip, der Suchbegriff bleibt
+  await featuredCard(page, 'Dürrenmatt, Friedrich (1921-1990)').getByRole('link', { name: /^Nach dieser Person filtern/ }).click();
   await waitForResults(page);
-  await expect(searchInput(page)).toHaveValue('');
+  await expect(searchInput(page)).toHaveValue('Dürrenmatt Physiker');
   await expect(filterChips(page)).toContainText('Person: Dürrenmatt, Friedrich (1921-1990)');
   await expect(page).toHaveURL(/Normdatum%5D%5BPE00000565%5D=1/);
 
   // weiteres Werk dazu (Titel mit Namen), Begriffe im Suchschlitz schränken weiter ein
-  await featuredCard(page, 'Dürrenmatt, Friedrich (1921-1990). Die Physiker (Drama : 1962)').getByRole('link', { name: /^Nach diesem Werk suchen/ }).click();
+  await featuredCard(page, 'Dürrenmatt, Friedrich (1921-1990). Die Physiker (Drama : 1962)').getByRole('link', { name: /^Nach diesem Werk filtern/ }).click();
   await waitForResults(page);
   await expect(filterChips(page)).toContainText('Werk: Dürrenmatt, Friedrich (1921-1990). Die Physiker (Drama : 1962)');
   await search(page, '1962');
