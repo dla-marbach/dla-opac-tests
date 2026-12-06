@@ -176,6 +176,8 @@ test('Ein Treffer', async ({ page }) => {
   await page.getByRole('button', { name: 'Suchen', exact: true }).click();
   await expect(page).toHaveURL(/\/find\/opac\/id\//);
   await expect(page.locator('h1')).toContainText('Unzeiten : Erzählungen - 1. Aufl.');
+  // Seitentitel: Titel des Datensatzes wie in der Überschrift
+  await expect(page).toHaveTitle(/^Katalog: Unzeiten : Erzählungen - 1\. Aufl\..* - DLA Marbach$/);
 });
 
 test('Keine Treffer', async ({ page }) => {

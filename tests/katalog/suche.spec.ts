@@ -44,6 +44,8 @@ test('Suchschlitz Normdaten', async ({ page }) => {
   await expect(searchInput(page)).toHaveValue('Dürrenmatt Physiker');
   await expect(filterChips(page)).toContainText('Person: Dürrenmatt, Friedrich (1921-1990)');
   await expect(page).toHaveURL(/Normdatum%5D%5BPE00000565%5D=1/);
+  // Seitentitel: Suchbegriff und Filter
+  await expect(page).toHaveTitle('Katalog: Dürrenmatt Physiker · Person: Dürrenmatt, Friedrich (1921-1990) - DLA Marbach');
 
   // weiteres Werk dazu (Titel mit Namen), Begriffe im Suchschlitz schränken weiter ein
   await featuredCard(page, 'Dürrenmatt, Friedrich (1921-1990). Die Physiker (Drama : 1962)').getByRole('link', { name: /^Nach diesem Werk filtern/ }).click();
@@ -103,11 +105,13 @@ test('Suche während der Eingabe', async ({ page }) => {
   await waitForResults(page);
   await expect(resultItems(page).first()).toContainText(/Hyperion/i);
   await expect(resultCount(page)).toContainText('Treffer');
+  await expect(page).toHaveTitle('Katalog: Hyperio - DLA Marbach');
 
-  // Facette auswählen, ohne die Seite neu zu laden
+  // Facette auswählen, ohne die Seite neu zu laden; der Seitentitel nennt den Filter
   await tile(page, 'Medientypen', 'Gedrucktes').click();
   await waitForResults(page);
   await expect(filterChips(page)).toContainText('Gedrucktes');
+  await expect(page).toHaveTitle('Katalog: Hyperio · Medientyp: Gedrucktes - DLA Marbach');
   expect(await page.evaluate(() => (window as any).instantSearchMarker)).toBe(true);
 
   // Zurück-Button des Browsers stellt die vorige Trefferliste wieder her
@@ -116,12 +120,14 @@ test('Suche während der Eingabe', async ({ page }) => {
   await expect(page).toHaveURL(/default%5D=Hyperio(&|$)/);
   await expect(filterChips(page)).toHaveCount(0);
   await expect(searchInput(page)).toHaveValue('Hyperio');
+  await expect(page).toHaveTitle('Katalog: Hyperio - DLA Marbach');
 
   // und noch einmal zurück: Startseite, weiterhin ohne Neuladen
   await page.goBack();
   await expect(page).toHaveURL(/\/katalog\/?$/);
   await expect(searchInput(page)).toHaveValue('');
   await expect(resultItems(page).first()).toBeHidden();
+  await expect(page).toHaveTitle('Katalog - DLA Marbach');
   expect(await page.evaluate(() => (window as any).instantSearchMarker)).toBe(true);
 });
 
