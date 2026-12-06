@@ -125,6 +125,31 @@ test('Suche während der Eingabe', async ({ page }) => {
   expect(await page.evaluate(() => (window as any).instantSearchMarker)).toBe(true);
 });
 
+test('Wortergänzung im Suchschlitz', async ({ page }) => {
+  await page.goto('katalog');
+  const ghost = page.locator('.ctg-ghost-rest');
+
+  // grau ergänzter Rest des letzten Worts, Tab übernimmt ihn und sucht
+  await searchInput(page).pressSequentially('Schachn', { delay: 50 });
+  await expect(ghost).toBeVisible();
+  await expect(ghost).toHaveText('ovelle');
+  await searchInput(page).press('Tab');
+  await expect(searchInput(page)).toHaveValue('Schachnovelle');
+  await expect(searchInput(page)).toBeFocused();
+  await expect(ghost).toBeHidden();
+  await expect(page).toHaveURL(/default%5D=Schachnovelle/);
+
+  // Escape blendet die Ergänzung aus, Tab wechselt dann wie gewohnt zum nächsten Element
+  await searchInput(page).press('End');
+  await searchInput(page).pressSequentially(' Zwe', { delay: 50 });
+  await expect(ghost).toBeVisible();
+  await searchInput(page).press('Escape');
+  await expect(ghost).toBeHidden();
+  await searchInput(page).press('Tab');
+  await expect(searchInput(page)).not.toBeFocused();
+  await expect(searchInput(page)).toHaveValue('Schachnovelle Zwe');
+});
+
 test('Suche nach ID', async ({ page }) => {
   await page.goto('katalog');
   // genau ein Treffer: Detailansicht
