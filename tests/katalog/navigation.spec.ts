@@ -144,3 +144,42 @@ test('Suchkontext Detailseite', async ({ page }) => {
   await expect(detailContext(page)).toBeHidden();
   await expect(searchInput(page)).toHaveValue('');
 });
+
+test('Zurück zur Ergebnisliste nach Sprung zum digitalen Objekt', async ({ page }) => {
+  await page.goto('katalog');
+  await search(page, 'Kracauer Klebemappe');
+  await page.locator('ol.ctg-result-list h2 a[href*="BF00043378"]').click();
+  await expect(detailContext(page)).toContainText('Treffer');
+
+  // Vorschaubild springt zum Anker #digitales-objekt (eigener History-Eintrag)
+  await page.locator('.dla-teaser-jump').click();
+  await expect(page).toHaveURL(/#digitales-objekt$/);
+
+  await detailContext(page).getByRole('link', { name: 'Ergebnisliste' }).click();
+  await expect(page).not.toHaveURL(/\/opac\/id\//);
+  await expect(resultItems(page).first()).toBeVisible();
+  await expect(searchInput(page)).toHaveValue('Kracauer Klebemappe');
+});
+
+test('Ältere Links mit Suchkontext', async ({ page }) => {
+  // Position des Treffers in der Trefferliste ermitteln
+  await page.goto('katalog');
+  await search(page, 'Gottfried Benn an Ilse Benn');
+  const hrefs = await resultItems(page).locator('h2 a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+  const position = hrefs.findIndex((href) => href?.includes('HS00592439')) + 1;
+  expect(position).toBeGreaterThan(0);
+
+  // Detailseite mit der Suche in der Anfrage (wie früher per POST): Leiste direkt, Blättern behält die Suche
+  await page.goto('find/opac/id/HS00592439/?tx_find_find%5BunderlyingQuery%5D%5Bq%5D%5Bdefault%5D=Gottfried%20Benn%20an%20Ilse%20Benn'
+    + `&tx_find_find%5BunderlyingQuery%5D%5Bposition%5D=${position}`);
+  await expect(detailContext(page)).toContainText(`Treffer ${position} von`);
+  await page.locator('a[title^="nächster Treffer:"]').click();
+  await expect(detailContext(page)).toContainText(`Treffer ${position + 1} von`);
+  await expect(detailContext(page)).toContainText('Suche: Gottfried Benn an Ilse Benn');
+
+  // ohne Trefferliste im Verlauf führt der Link zur Trefferliste
+  await detailContext(page).getByRole('link', { name: 'Ergebnisliste' }).click();
+  await expect(page).not.toHaveURL(/\/opac\/id\//);
+  await expect(resultItems(page).first()).toBeVisible();
+  await expect(searchInput(page)).toHaveValue('Gottfried Benn an Ilse Benn');
+});
