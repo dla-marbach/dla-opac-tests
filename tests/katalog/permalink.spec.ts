@@ -11,7 +11,7 @@ test('Permalink', async ({ page }) => {
 
   // Permalink Detailseite
   await page.goto('find/opac/id/AK00364083/');
-  await expect(page.locator('h2')).toContainText('Der Briefwechsel Hofmannsthal - Wildgans - Erg. und verb. Neudr. : [Brief(e)]');
+  await expect(page.locator('h1')).toContainText('Der Briefwechsel Hofmannsthal - Wildgans - Erg. und verb. Neudr. : [Brief(e)]');
 
   // Permalink Exemplare (neu + alte Form)
   const exemplarLinks = [

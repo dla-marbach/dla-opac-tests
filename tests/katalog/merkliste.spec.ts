@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/test';
+import { search } from './instant-search';
 const fs = require('fs');
 const path = require('path');
 
 // Ticket #5805
 test('Merkliste', async ({ page }) => {
 
-  await page.goto('katalog');
-  await page.locator('#token-input-c-field-').fill('Dreigroschenoper');
-  await page.getByRole('button', { name: 'Jetzt suchen' }).click();
+  await page.goto('find');
+  await search(page, 'Dreigroschenoper');
 
   // Titel in Merkliste einstellen mit Sternbutton
   const addToWatchlistButtons = page.locator('.add-watchlist-button');
@@ -21,7 +21,7 @@ test('Merkliste', async ({ page }) => {
   await expect(page.locator('.watchlist-counter')).toContainText('(3)');
 
   await page.getByRole('link', { name: /Merkliste/ }).first().click({ force: true });
-  await expect(page.locator('h1')).toContainText('Merkliste');
+  await expect(page.locator('.watchlist-container h2')).toContainText('Merkliste');
   await expect(page.locator('#watchlist-list')).toContainText('Dreigroschenoper');
   await expect(page.locator('#watchlist-list li')).toHaveCount(3);
 
