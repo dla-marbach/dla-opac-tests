@@ -124,3 +124,10 @@ test('Facette Sammlung', async ({ page }) => {
   await expect(filterChips(page)).toHaveCount(0);
   await expect(searchInput(page)).toHaveValue('Goethe');
 });
+
+test('Unbekannte Facette in der URL', async ({ page }) => {
+  // veraltete Links und Bots: unbekannte Facetten werden ignoriert (bisher HTTP 500)
+  const response = await page.goto('find/?tx_find_find%5Bq%5D%5Bdefault%5D=schiller&tx_find_find%5Bfacet%5D%5Bgibtsnicht%5D%5Bx%5D=1');
+  expect(response?.status()).toBe(200);
+  await expect(page.locator('ol.ctg-result-list .ctg-result-item').first()).toBeVisible();
+});
