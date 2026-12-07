@@ -45,8 +45,10 @@ test('Leere Suche', async ({ page }) => {
   await waitForResults(page);
   await expect(resultItems(page).first()).toBeVisible();
 
-  // Leeren des Suchfelds (X) führt weiterhin zur Startseite
+  // Leeren des Suchfelds (X) führt weiterhin zur Startseite. Die Suche beim Tippen startet verzögert: erst auf die
+  // Trefferliste für kafka warten, sonst leert X das Feld vorher und die URL bleibt bei der Liste aller Datensätze
   await searchInput(page).pressSequentially('kafka');
+  await expect(page).toHaveURL(/tx_find_find%5Bq%5D%5Bdefault%5D=kafka/);
   await waitForResults(page);
   await page.locator('.ctg-search-autocomplete-button > a').click();
   await expect(page).toHaveURL(/\/katalog\/?$/);
